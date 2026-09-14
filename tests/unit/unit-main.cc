@@ -776,6 +776,7 @@ TEST_LIST = {
   { "usda_writer_special_chars_test", usda_writer_special_chars_test },
   { "usda_writer_idempotent_test", usda_writer_idempotent_test },
   { "usda_writer_api_test", usda_writer_api_test },
+  { "usda_writer_uv_texture_st_type_test", usda_writer_uv_texture_st_type_test },
   // Phase 5: Tydra RenderScene end-to-end tests
   { "tydra_renderscene_empty_stage_test", tydra_renderscene_empty_stage_test },
   { "tydra_renderscene_single_mesh_test", tydra_renderscene_single_mesh_test },

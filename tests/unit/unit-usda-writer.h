@@ -9,3 +9,4 @@ void usda_writer_hierarchy_test(void);
 void usda_writer_special_chars_test(void);
 void usda_writer_idempotent_test(void);
 void usda_writer_api_test(void);
+void usda_writer_uv_texture_st_type_test(void);

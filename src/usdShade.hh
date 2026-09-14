@@ -238,7 +238,11 @@ struct UsdUVTexture : ShaderNode {
 
   TypedAttribute<Animatable<value::AssetPath>> file; // "asset inputs:file" interfaceOnly
 
-  TypedAttributeWithFallback<Animatable<value::texcoord2f>> st{value::texcoord2f{0.0f, 0.0f}}; // "inputs:st"
+  // The UsdUVTexture schema declares `float2 inputs:st`. `texCoord2f` is a role
+  // type over the same storage, so a file authoring it is read here and keeps
+  // that spelling through set_actual_type_name(); a value set through this
+  // member is written with the schema type.
+  TypedAttributeWithFallback<Animatable<value::float2>> st{value::float2{0.0f, 0.0f}}; // "float2 inputs:st"
 
   // UV set selection - which UV coordinate set to use
   // Default is 0 (primary UV set)

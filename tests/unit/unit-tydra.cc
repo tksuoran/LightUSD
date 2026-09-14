@@ -1848,7 +1848,7 @@ void tydra_material_binding_validation_test(void) {
     uv_texture.outputsRGB.set_authored(true);
     uv_texture.file.set_value(
         Animatable<value::AssetPath>(value::AssetPath("dummy.png")));
-    uv_texture.st.set_value(Animatable<value::texcoord2f>());
+    uv_texture.st.set_value(Animatable<value::float2>());
 
     Shader tex_shader;
     tex_shader.info_id = kUsdUVTexture;

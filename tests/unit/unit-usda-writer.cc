@@ -9,6 +9,7 @@
 #include "lightusd.hh"
 #include "usda-writer.hh"
 #include "usdGeom.hh"
+#include "usdShade.hh"
 #include "stage.hh"
 
 #include <string>
@@ -344,5 +345,57 @@ void usda_writer_api_test(void) {
   // Both should have same prim count
   if (ok1 && ok2) {
     TEST_CHECK(parsed1.root_prims().size() == parsed2.root_prims().size());
+  }
+}
+
+void usda_writer_uv_texture_st_type_test(void) {
+  // The UsdUVTexture schema declares `float2 inputs:st`, so a value or a
+  // connection set through the member is written with that type name.
+  {
+    Stage stage;
+
+    UsdUVTexture uv_texture;
+    uv_texture.st.set_connection(Path("/Reader", "outputs:result"));
+    uv_texture.st.set_value_empty();
+
+    Shader shader;
+    shader.name = "Tex";
+    shader.info_id = kUsdUVTexture;
+    shader.value = uv_texture;
+
+    stage.add_root_prim(Prim("Tex", shader));
+
+    const std::string output = stage.ExportToString();
+    TEST_CHECK(output.find("float2 inputs:st.connect") != std::string::npos);
+    TEST_MSG("A connected inputs:st should be written as float2:\n%s",
+             output.c_str());
+    TEST_CHECK(output.find("texCoord2f inputs:st") == std::string::npos);
+    TEST_MSG("inputs:st should not be written with the role type name:\n%s",
+             output.c_str());
+  }
+
+  // A file that authors the `texCoord2f` role type keeps that spelling: the
+  // authored type name is what the printer writes back.
+  {
+    const std::string source =
+        "#usda 1.0\n"
+        "\n"
+        "def Shader \"Tex\"\n"
+        "{\n"
+        "    uniform token info:id = \"UsdUVTexture\"\n"
+        "    texCoord2f inputs:st = (0.25, 0.5)\n"
+        "}\n";
+
+    Stage stage;
+    const bool ok = parse_usda(source, &stage);
+    TEST_CHECK(ok);
+    TEST_MSG("An authored texCoord2f inputs:st should parse");
+
+    if (ok) {
+      const std::string output = stage.ExportToString();
+      TEST_CHECK(output.find("texCoord2f inputs:st") != std::string::npos);
+      TEST_MSG("An authored texCoord2f spelling should survive a round trip:\n%s",
+               output.c_str());
+    }
   }
 }
