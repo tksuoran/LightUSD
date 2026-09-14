@@ -1629,21 +1629,30 @@ bool AsciiParser::MaybeString(value::StringData *str) {
     }
 
     if (c == '\\') {
-      // escaped quote? \" \'
+      // Consume the escape pair atomically, so that an escaped quotation
+      // char(\" or \') does not terminate the literal, and an escaped
+      // backslash(\\) is not mis-read as the start of one(e.g. `'a\\'` is
+      // the text `a\`).
       char nc;
-      if (!LookChar1(&nc)) {
+      if (!Char1(&nc)) {
+        SeekTo(loc);
         return false;
       }
 
-      if (nc == '\'') {
-        buf += '\'';
-        _sr->seek_from_current(1);  // advance 1 char
-        continue;
-      } else if (nc == '"') {
-        buf += '"';
-        _sr->seek_from_current(1);  // advance 1 char
-        continue;
+      if ((nc == '\n') || (nc == '\r')) {
+        SeekTo(loc);
+        return false;
       }
+
+      if ((nc == '"') || (nc == '\'')) {
+        // Unescape quotation char here. Other escape sequences(\t, \\, \xNN,
+        // ...) are decoded by unescapeControlSequence() below.
+        buf += nc;
+      } else {
+        buf += c;
+        buf += nc;
+      }
+      continue;
     }
 
     if (single_quote) {
