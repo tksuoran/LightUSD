@@ -2863,3 +2863,184 @@ void comp_timesamples_time_transform_test(void) {
     }
   }
 }
+
+namespace {
+
+// Compose a two-sublayer stack and read back the target paths of the
+// relationship `rel_name` on the top-level prim `prim_name`.
+std::vector<std::string> ComposeSublayerRelationshipTargets(
+    const std::string &dir_name, const std::string &root_usda,
+    const std::string &weak_usda, const std::string &prim_name,
+    const std::string &rel_name) {
+  std::vector<std::string> targets;
+
+  const std::string dir =
+      lightusd::io::JoinPath(lightusd::io::GetTempDir(), dir_name);
+  TEST_CHECK(lightusd::io::CreateDirectories(dir));
+  if (!lightusd::io::IsDirectory(dir)) {
+    return targets;
+  }
+  const std::string weak_path = lightusd::io::JoinPath(dir, "weak.usda");
+  const std::string root_path = lightusd::io::JoinPath(dir, "root.usda");
+  TEST_CHECK(WriteTextFileForCompositionTest(weak_path, weak_usda));
+  TEST_CHECK(WriteTextFileForCompositionTest(root_path, root_usda));
+
+  Layer root_layer;
+  std::string warn, err;
+  TEST_CHECK(LoadLayerFromFile(root_path, &root_layer, &warn, &err));
+  AssetResolutionResolver resolver;
+  Layer composed;
+  TEST_CHECK(CompositeSublayers(resolver, root_layer, &composed, &warn, &err));
+
+  auto prim_it = composed.primspecs().find(prim_name);
+  TEST_CHECK(prim_it != composed.primspecs().end());
+  if (prim_it != composed.primspecs().end()) {
+    auto prop_it = prim_it->second.props().find(rel_name);
+    TEST_CHECK(prop_it != prim_it->second.props().end());
+    if ((prop_it != prim_it->second.props().end()) &&
+        prop_it->second.is_relationship()) {
+      const Relationship &rel = prop_it->second.get_relationship();
+      if (rel.is_path()) {
+        targets.push_back(rel.targetPath.full_path_name());
+      } else if (rel.is_pathvector()) {
+        for (const Path &p : rel.targetPathVector) {
+          targets.push_back(p.full_path_name());
+        }
+      }
+    }
+  }
+
+  lightusd::io::RemoveFile(root_path);
+  lightusd::io::RemoveFile(weak_path);
+  lightusd::io::RemoveAll(dir);
+  return targets;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// A single-target `prepend rel` in the weaker layer is a list-op operand just
+// like a multi-target one, and the STRONGER layer's prepended targets come
+// first. (intent-vfx teapotScene.usd composes each instancer's `prototypes`
+// this way.)
+// ---------------------------------------------------------------------------
+void comp_sublayer_rel_prepend_single_path_weaker_test(void) {
+  const std::string weak_usda = R"(#usda 1.0
+def PointInstancer "Inst"
+{
+    prepend rel prototypes = </Inst/Prototypes/Plain>
+}
+)";
+  const std::string root_usda = R"(#usda 1.0
+(
+    subLayers = [@weak.usda@]
+)
+over "Inst"
+{
+    prepend rel prototypes = [
+        </Inst/Prototypes/Red>,
+        </Inst/Prototypes/Green>,
+        </Inst/Prototypes/Blue>,
+    ]
+}
+)";
+  const std::vector<std::string> targets = ComposeSublayerRelationshipTargets(
+      "lightusd_comp_rel_prepend_single", root_usda, weak_usda, "Inst",
+      "prototypes");
+  TEST_CHECK(targets.size() == 4);
+  if (targets.size() != 4) {
+    TEST_MSG("composed %zu targets", targets.size());
+    return;
+  }
+  TEST_CHECK(targets[0] == "/Inst/Prototypes/Red");
+  TEST_CHECK(targets[1] == "/Inst/Prototypes/Green");
+  TEST_CHECK(targets[2] == "/Inst/Prototypes/Blue");
+  TEST_CHECK(targets[3] == "/Inst/Prototypes/Plain");
+}
+
+// ---------------------------------------------------------------------------
+// Both opinions authored as a single path: the stronger one comes first.
+// ---------------------------------------------------------------------------
+void comp_sublayer_rel_prepend_both_single_path_test(void) {
+  const std::string weak_usda = R"(#usda 1.0
+def Scope "Inst"
+{
+    prepend rel prototypes = </Protos/Weak>
+}
+)";
+  const std::string root_usda = R"(#usda 1.0
+(
+    subLayers = [@weak.usda@]
+)
+over "Inst"
+{
+    prepend rel prototypes = </Protos/Strong>
+}
+)";
+  const std::vector<std::string> targets = ComposeSublayerRelationshipTargets(
+      "lightusd_comp_rel_prepend_both_single", root_usda, weak_usda, "Inst",
+      "prototypes");
+  TEST_CHECK(targets.size() == 2);
+  if (targets.size() != 2) {
+    TEST_MSG("composed %zu targets", targets.size());
+    return;
+  }
+  TEST_CHECK(targets[0] == "/Protos/Strong");
+  TEST_CHECK(targets[1] == "/Protos/Weak");
+}
+
+// ---------------------------------------------------------------------------
+// The stronger layer's `append` targets come AFTER the weaker layer's list,
+// and an unqualified stronger opinion replaces the list outright.
+// ---------------------------------------------------------------------------
+void comp_sublayer_rel_append_and_explicit_test(void) {
+  {
+    const std::string weak_usda = R"(#usda 1.0
+def Scope "Inst"
+{
+    prepend rel prototypes = </Protos/Weak>
+}
+)";
+    const std::string root_usda = R"(#usda 1.0
+(
+    subLayers = [@weak.usda@]
+)
+over "Inst"
+{
+    append rel prototypes = </Protos/Strong>
+}
+)";
+    const std::vector<std::string> targets = ComposeSublayerRelationshipTargets(
+        "lightusd_comp_rel_append", root_usda, weak_usda, "Inst",
+        "prototypes");
+    TEST_CHECK(targets.size() == 2);
+    if (targets.size() == 2) {
+      TEST_CHECK(targets[0] == "/Protos/Weak");
+      TEST_CHECK(targets[1] == "/Protos/Strong");
+    }
+  }
+  {
+    const std::string weak_usda = R"(#usda 1.0
+def Scope "Inst"
+{
+    prepend rel prototypes = </Protos/Weak>
+}
+)";
+    const std::string root_usda = R"(#usda 1.0
+(
+    subLayers = [@weak.usda@]
+)
+over "Inst"
+{
+    rel prototypes = </Protos/Strong>
+}
+)";
+    const std::vector<std::string> targets = ComposeSublayerRelationshipTargets(
+        "lightusd_comp_rel_explicit", root_usda, weak_usda, "Inst",
+        "prototypes");
+    TEST_CHECK(targets.size() == 1);
+    if (targets.size() == 1) {
+      TEST_CHECK(targets[0] == "/Protos/Strong");
+    }
+  }
+}
