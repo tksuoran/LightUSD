@@ -206,6 +206,58 @@ def Xform "Root" {
   TEST_MSG("Expected at least 1 material, got %zu", scene.materials.size());
 }
 
+// ---------------------------------------------------------------------------
+// d2. UsdPreviewSurface input connected to a NodeGraph output, no authored
+//     value -> the material converts and the input keeps its schema fallback
+// ---------------------------------------------------------------------------
+void tydra_renderscene_unmodeled_connection_fallback_test(void) {
+  const char *usda = R"(#usda 1.0
+def Xform "Root" {
+  def Mesh "MyMesh" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+  ) {
+    point3f[] points = [(0,0,0),(1,0,0),(0,1,0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0,1,2]
+    rel material:binding = </Root/Materials/MyMat>
+  }
+  def Scope "Materials" {
+    def Material "MyMat" {
+      token outputs:surface.connect = </Root/Materials/MyMat/PreviewSurface.outputs:surface>
+      def NodeGraph "Graph" {
+        color3f outputs:color
+      }
+      def Shader "PreviewSurface" {
+        uniform token info:id = "UsdPreviewSurface"
+        color3f inputs:diffuseColor.connect = </Root/Materials/MyMat/Graph.outputs:color>
+        float inputs:roughness = 0.4
+        token outputs:surface
+      }
+    }
+  }
+}
+)";
+
+  Stage stage;
+  std::string warn, err;
+  bool ok = LoadUSDAFromMemory(
+      reinterpret_cast<const uint8_t *>(usda), std::strlen(usda),
+      "test.usda", &stage, &warn, &err);
+  TEST_CHECK(ok);
+  TEST_MSG("LoadUSDAFromMemory failed: %s", err.c_str());
+
+  tydra::RenderSceneConverterEnv env(stage);
+  tydra::RenderScene scene;
+  tydra::RenderSceneConverter converter;
+
+  ok = converter.ConvertToRenderScene(env, &scene);
+  TEST_CHECK(ok);
+  TEST_MSG("ConvertToRenderScene failed: %s", converter.GetError().c_str());
+
+  TEST_CHECK(scene.materials.size() >= 1);
+  TEST_MSG("Expected at least 1 material, got %zu", scene.materials.size());
+}
+
 void tydra_renderscene_rendering_colorspace_test(void) {
   const char *usda = R"(#usda 1.0
 (

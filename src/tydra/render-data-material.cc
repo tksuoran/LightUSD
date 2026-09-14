@@ -3867,7 +3867,18 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShaderParam(
     auto result =
         GetConnectedUVTexture(env.stage, param, &texPath, &ptex, &pshader);
 
-    if (!result) {
+    // The connection resolves to a UsdUVTexture in one case only: the lookup
+    // succeeded, it reports the texture as found, and it handed one back. A
+    // connection that reaches a node this converter does not model (a graph
+    // output, a UsdPrimvarReader, ...) reports `false` instead of an error, so
+    // both forms are one unresolved input here.
+    const bool resolved = result.has_value() && result.value() && (ptex != nullptr);
+    const std::string resolve_error =
+        result.has_value()
+            ? std::string("the connection does not reach a UsdUVTexture")
+            : result.error();
+
+    if (!resolved) {
       if (is_materialx) {
         // MaterialX connection we could not resolve to a texture (e.g. it
         // targets a Material interface input/constant or an unmodeled node).
@@ -3881,18 +3892,18 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShaderParam(
           PushWarn(fmt::format(
               "MaterialX connection for {} could not be resolved to a "
               "UsdUVTexture ({}); using the authored/fallback value instead.",
-              param_name, result.error()));
+              param_name, resolve_error));
           return true;
         }
         if (env.material_config.strict_material_check) {
           PUSH_ERROR_AND_RETURN(fmt::format(
               "Failed to find MaterialX texture for {}: {}", param_name,
-              result.error()));
+              resolve_error));
         }
         PushWarn(fmt::format(
             "MaterialX connection for {} could not be resolved to a "
             "UsdUVTexture ({}); using the parameter default instead.",
-            param_name, result.error()));
+            param_name, resolve_error));
         return true;
       }
       // The connection did not resolve to a UsdUVTexture (e.g. a UsdPreviewSurface
@@ -3907,17 +3918,29 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShaderParam(
         PushWarn(fmt::format(
             "{} connection could not be resolved to a UsdUVTexture ({}); using "
             "the authored/fallback value instead.",
-            param_name, result.error()));
+            param_name, resolve_error));
         return true;
       }
-      PUSH_ERROR_AND_RETURN(result.error());
+      // No authored value either. The input keeps the schema fallback the
+      // destination parameter already carries, so a connection this converter
+      // does not model (a NodeGraph output, a UsdPrimvarReader, ...) costs the
+      // material that one input rather than the whole material. A caller that
+      // wants an unmodeled connection to be fatal asks for it with
+      // material_config.strict_material_check.
+      if (env.material_config.strict_material_check) {
+        PUSH_ERROR_AND_RETURN(resolve_error);
+      }
+      const std::string connection_target =
+          param.get_connections().empty()
+              ? std::string("(no connection)")
+              : param.get_connections()[0].full_path_name();
+      PushWarn(fmt::format(
+          "{} is connected to {}, which does not resolve to a UsdUVTexture "
+          "({}); using the parameter default instead.",
+          param_name, connection_target, resolve_error));
+      return true;
     }
 
-    if (!ptex) {
-      PUSH_ERROR_AND_RETURN(fmt::format(
-          "[InternalError] ptex is nullptr for parameter '{}' in shader '{}'.",
-          param_name, shader_abs_path.full_path_name()));
-    }
     DCOUT("ptex = " << ptex->name);
 
     if (!pshader) {
