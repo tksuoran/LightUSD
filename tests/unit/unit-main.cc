@@ -830,6 +830,8 @@ TEST_LIST = {
     tydra_renderscene_xform_hierarchy_test },
   { "tydra_renderscene_material_binding_test",
     tydra_renderscene_material_binding_test },
+  { "tydra_renderscene_unmodeled_connection_fallback_test",
+    tydra_renderscene_unmodeled_connection_fallback_test },
   { "tydra_renderscene_mtlx_nodegraph_ops_test",
     tydra_renderscene_mtlx_nodegraph_ops_test },
   { "tydra_renderscene_mtlx_nonlocal_nodegraph_test",

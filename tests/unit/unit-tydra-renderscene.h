@@ -4,6 +4,7 @@ void tydra_renderscene_empty_stage_test(void);
 void tydra_renderscene_single_mesh_test(void);
 void tydra_renderscene_xform_hierarchy_test(void);
 void tydra_renderscene_material_binding_test(void);
+void tydra_renderscene_unmodeled_connection_fallback_test(void);
 void tydra_renderscene_mtlx_nodegraph_ops_test(void);
 void tydra_renderscene_mtlx_nonlocal_nodegraph_test(void);
 void tydra_renderscene_mtlx_interface_inputs_test(void);
