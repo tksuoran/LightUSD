@@ -43,3 +43,6 @@ void comp_append_reference_local_wins_test(void);
 void comp_variant_local_wins_test(void);
 void comp_reference_keeps_local_children_test(void);
 void comp_timesamples_time_transform_test(void);
+void comp_sublayer_rel_prepend_single_path_weaker_test(void);
+void comp_sublayer_rel_prepend_both_single_path_test(void);
+void comp_sublayer_rel_append_and_explicit_test(void);

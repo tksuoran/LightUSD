@@ -151,6 +151,71 @@ void RemovePaths(std::vector<Path> &base, const std::vector<Path> &remove) {
   base = std::move(filtered);
 }
 
+// The targets one relationship opinion supplies. A single-target opinion
+// (`prepend rel foo = </a>`) is stored as a Path and a multi-target one
+// (`prepend rel foo = [</a>, </b>]`) as a PathVector; both are list-op
+// operands of the same kind, so they are read the same way here.
+std::vector<Path> RelationshipTargetPaths(const Relationship &rel) {
+  if (rel.is_path()) {
+    return std::vector<Path>{rel.targetPath};
+  }
+  if (rel.is_pathvector()) {
+    return rel.targetPathVector;
+  }
+  return std::vector<Path>{};
+}
+
+// Compose a weaker relationship opinion (`src`) under a stronger one (`dst`),
+// following the USD list-op rule: the weaker layer's composed list stands, and
+// the STRONGER layer's qualifier edits it -- `prepend` puts the stronger
+// targets in front of the weaker ones, `append` after them, `delete` removes
+// them, and an unqualified (explicit) opinion replaces the list outright.
+// `order` is not modeled and leaves the stronger list alone; the deprecated
+// `add` behaves as `append`.
+void ComposeRelationshipTargets(Relationship &dst, const Relationship &src) {
+  if (dst.is_blocked()) {
+    // `rel foo = None` in the stronger layer clears every weaker target.
+    return;
+  }
+  if (!dst.has_value()) {
+    // The stronger layer only declares the relationship (`rel foo`). That is
+    // not an authored (empty) list, so the weaker opinion stands as it is.
+    if (src.has_value() && !src.is_blocked()) {
+      dst.set(RelationshipTargetPaths(src));
+      dst.set_listedit_qual(src.get_listedit_qual());
+    }
+    return;
+  }
+
+  const ListEditQual dst_qual = dst.get_listedit_qual();
+  if ((dst_qual != ListEditQual::Prepend) &&
+      (dst_qual != ListEditQual::Append) &&
+      (dst_qual != ListEditQual::Add) && (dst_qual != ListEditQual::Delete)) {
+    // Explicit (unqualified), `order` or invalid: the stronger list stands.
+    return;
+  }
+
+  // A blocked or deleting weaker opinion contributes no targets of its own.
+  std::vector<Path> weaker;
+  if (!src.is_blocked() && (src.get_listedit_qual() != ListEditQual::Delete)) {
+    weaker = RelationshipTargetPaths(src);
+  }
+  const std::vector<Path> stronger = RelationshipTargetPaths(dst);
+
+  std::vector<Path> composed;
+  if (dst_qual == ListEditQual::Delete) {
+    composed = std::move(weaker);
+    RemovePaths(composed, stronger);
+  } else if (dst_qual == ListEditQual::Prepend) {
+    composed = stronger;
+    AppendUniquePaths(composed, weaker);
+  } else {
+    composed = std::move(weaker);
+    AppendUniquePaths(composed, stronger);
+  }
+  dst.set(std::move(composed));
+}
+
 void PushChildAndVariantPrimSpecs(PrimSpec &ps, std::vector<PrimSpec *> *stack) {
   if (!stack) {
     return;
@@ -1015,27 +1080,7 @@ bool CombinePrimSpecRec(uint32_t depth, PrimSpec &dst, const PrimSpec &src, std:
           prop.second.is_relationship()) {
         Relationship &dst_rel = dst_prop.relationship();
         const Relationship &src_rel = prop.second.get_relationship();
-
-        // If weaker has targets and stronger doesn't block them,
-        // merge using list-edit semantics
-        if (!dst_rel.is_blocked() && src_rel.is_pathvector() &&
-            dst_rel.is_pathvector()) {
-          ListEditQual src_qual = src_rel.get_listedit_qual();
-
-          if (src_qual == ListEditQual::Prepend) {
-            // Prepend weaker targets before stronger
-            std::vector<Path> combined = src_rel.targetPathVector;
-            AppendUniquePaths(combined, dst_rel.targetPathVector);
-            dst_rel.targetPathVector = std::move(combined);
-          } else if (src_qual == ListEditQual::Append) {
-            // Append weaker targets after stronger
-            AppendUniquePaths(dst_rel.targetPathVector, src_rel.targetPathVector);
-          } else if (src_qual == ListEditQual::Delete) {
-            // Delete weaker targets from stronger
-            RemovePaths(dst_rel.targetPathVector, src_rel.targetPathVector);
-          }
-          // ResetToExplicit: stronger already wins (default behavior)
-        }
+        ComposeRelationshipTargets(dst_rel, src_rel);
       }
 
       // AOUSD Core Spec 6.5 (type agreement): Warn if composed property types
