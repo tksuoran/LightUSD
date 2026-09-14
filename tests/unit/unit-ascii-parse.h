@@ -8,6 +8,9 @@ void ascii_parse_uint64_valid_test(void);
 void ascii_parse_uint64_excessive_digits_test(void);
 void ascii_parse_string_array_test(void);
 
+// A string value round-trips through USDA writing and parsing unchanged
+void ascii_parse_string_escape_roundtrip_test(void);
+
 // Regression tests: '#' comments inside arrays
 void ascii_parse_array_comments_int_test(void);
 void ascii_parse_array_comments_float_test(void);

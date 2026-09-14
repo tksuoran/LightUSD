@@ -7,6 +7,13 @@
 
 #include "unit-ascii-parse.h"
 #include "lightusd.hh"
+#include "layer.hh"
+#include "core/prim-spec.hh"
+#include "str-util.hh"
+
+#include <map>
+#include <string>
+#include <vector>
 
 using namespace lightusd;
 
@@ -349,4 +356,58 @@ def Xform "StrArray" {
   bool found_gamma = (exported.find("g\\\"amma") != std::string::npos) ||
                      (exported.find("g\"amma") != std::string::npos);
   TEST_CHECK(found_gamma);
+}
+
+// A string attribute value survives USDA writing and parsing unchanged,
+// whatever quotes and backslashes it carries: the writer escapes the text
+// (buildEscapedAndQuotedStringForUSDA) and the parser decodes it back.
+void ascii_parse_string_escape_roundtrip_test(void) {
+  const std::vector<std::string> values = {
+      "{\"a\": \"b\"}",
+      "back\slash",
+      "trailing backslash \\",
+      "escaped quote \\\" here",
+      "both ' and \" quotes",
+      "quote then backslash \"\\",
+  };
+
+  for (const std::string &value : values) {
+    std::string usd = "#usda 1.0\ndef Xform \"Text\" {\n    string body = ";
+    usd += lightusd::buildEscapedAndQuotedStringForUSDA(value);
+    usd += "\n}\n";
+
+    lightusd::Layer layer;
+    std::string warn;
+    std::string err;
+    const bool ret = lightusd::LoadLayerFromMemory(
+        reinterpret_cast<const uint8_t *>(usd.data()), usd.size(),
+        "memory.usda", &layer, &warn, &err);
+    TEST_CHECK(ret == true);
+    if (!ret) {
+      TEST_MSG("Failed to parse [%s]: %s", usd.c_str(), err.c_str());
+      continue;
+    }
+
+    bool found = false;
+    for (const auto &prim : layer.primspecs()) {
+      if (prim.first != "Text") {
+        continue;
+      }
+      for (const auto &prop : prim.second.props()) {
+        if (prop.first != "body") {
+          continue;
+        }
+        found = true;
+        std::string parsed;
+        TEST_CHECK(
+            prop.second.get_attribute().get_value<std::string>(&parsed));
+        TEST_CHECK(parsed == value);
+        if (parsed != value) {
+          TEST_MSG("[%s] parsed back as [%s] from [%s]", value.c_str(),
+                   parsed.c_str(), usd.c_str());
+        }
+      }
+    }
+    TEST_CHECK(found);
+  }
 }

@@ -135,6 +135,7 @@ TEST_LIST = {
   { "ascii_parse_uint64_valid_test", ascii_parse_uint64_valid_test },
   { "ascii_parse_uint64_excessive_digits_test", ascii_parse_uint64_excessive_digits_test },
   { "ascii_parse_string_array_test", ascii_parse_string_array_test },
+  { "ascii_parse_string_escape_roundtrip_test", ascii_parse_string_escape_roundtrip_test },
   { "ascii_parse_array_comments_int_test", ascii_parse_array_comments_int_test },
   { "ascii_parse_array_comments_float_test", ascii_parse_array_comments_float_test },
   { "ascii_parse_array_comments_double_test", ascii_parse_array_comments_double_test },
