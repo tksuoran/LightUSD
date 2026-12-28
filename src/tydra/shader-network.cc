@@ -485,6 +485,12 @@ bool GetBoundMaterial(
       Path parentPath = currentPath.get_parent_prim_path();
       DCOUT("search parent: " << parentPath.full_path_name());
 
+      if (parentPath == currentPath) {
+        // The parent prim path of a root prim is that prim itself: the climb
+        // has examined every ancestor.
+        break;
+      }
+
       currentPath = parentPath;
 
       depth++;
