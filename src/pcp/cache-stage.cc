@@ -105,8 +105,10 @@ auto Cache::Impl::BuildStage(Layer *out, const BuildStageWork &root_work,
       auto pr0 = prof ? ProfClock::now() : ProfClock::time_point{};
       // A deactivated prim composes no subtree and forms NO instance in pxr —
       // registering it would extract an orphan Flattened_Prototype for
-      // content the flatten output prunes.
-      const bool composed_active = ComposedActive(srcs);
+      // content the flatten output prunes. Nor does a prim below one
+      // (compose_inactive_subtrees): as the first of its key it would be the
+      // prototype of active instances.
+      const bool composed_active = !w.below_inactive && ComposedActive(srcs);
       const bool registered = composed_active && instanceable &&
                               RegisterInstanceKnownInstanceable(
                                   w.out_path.str(), srcs);
@@ -150,11 +152,11 @@ auto Cache::Impl::BuildStage(Layer *out, const BuildStageWork &root_work,
 
       if (is_instance) continue;  // prototype provides the subtree
 
-      // A deactivated prim composes NO subtree (pxr prunes children of an
-      // inactive prim; usdcat --flatten drops the prim itself too — the prim
+      // By default a deactivated prim composes NO subtree (pxr prunes children
+      // of an inactive prim; usdcat --flatten drops the prim itself too — the prim
       // is kept here, with its authored active=false, so stage consumers can
       // still query IsActive on it).
-      if (!composed_active) continue;
+      if (!composed_active && !options.compose_inactive_subtrees) continue;
 
       // Push children in reverse order so the first child processes first
       // (preserving the original visitation order). `children` is already the
@@ -181,7 +183,7 @@ auto Cache::Impl::BuildStage(Layer *out, const BuildStageWork &root_work,
         // The walk composes each child at its own path, so only out_path is
         // carried (src_path stays empty; one path string per prim, not two).
         stack.push_back({Path(), here.append_child_unchecked(*it), idx,
-                         /*is_root=*/false, w.depth + 1});
+                         /*is_root=*/false, w.depth + 1, !composed_active});
       }
       if (prof) {
         prof_push_ns_ += std::chrono::duration_cast<std::chrono::nanoseconds>(

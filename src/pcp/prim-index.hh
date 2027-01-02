@@ -199,6 +199,14 @@ struct CompositionOptions {
   bool report_missing_arc_assets = false;
   bool detect_instances = true;    // group instanceable prims into prototypes.
 
+  /// Compose the prims below an inactive prim. By default they are left out,
+  /// as in OpenUSD. With this an editor sees them and can write them back: they
+  /// compose as anywhere else, and UsdPrim::IsActive() is false for them. No
+  /// prim at or below an inactive one is an instance or a prototype: an
+  /// instanceable prim there holds its own copy of its arcs' content, still
+  /// without the local opinions on its descendants.
+  bool compose_inactive_subtrees = false;
+
   // Flatten instances into a self-contained layer: after BuildStage, each
   // prototype group's prototype member becomes the shared content HOLDER (kept
   // in place, made non-instanceable), and every OTHER instance is emptied +

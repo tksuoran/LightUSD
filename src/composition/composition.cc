@@ -201,7 +201,7 @@ std::unique_ptr<Layer> Compositor::Compose(const Layer& root_layer,
   if (options_.resolve_variants) {
     std::vector<std::string> prune;
     const size_t pc = result->prim_count();
-    for (size_t i = 0; i < pc; ++i) {
+    for (size_t i = 0; i < pc && !options_.compose_inactive_subtrees; ++i) {
       const PrimSpec* p = result->prim(static_cast<uint32_t>(i));
       if (!p || !p->meta().active_authored || p->meta().active) continue;
       for (uint32_t ci : p->child_indices()) {

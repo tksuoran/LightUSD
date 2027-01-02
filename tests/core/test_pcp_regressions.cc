@@ -19,6 +19,7 @@
 #include "../../src/pcp/layer-registry.hh"
 #include "layer/asset-anchor.hh"
 #include "layer/layer.hh"
+#include "load-usd.hh"
 #include "resolver/asset-resolver.hh"
 #include "stage/stage.hh"
 #include "writer/usda-writer.hh"
@@ -324,6 +325,150 @@ void TestBatched() {
   CHECK(Has(warn + err, "anim_gone.usda"), "a missing sublayer is reported: " + warn + err);
 }
 
+// compose_inactive_subtrees: what is below an inactive prim composes as
+// anywhere else, and takes no part in instancing. Off, it is left out.
+void TestInactiveSubtrees() {
+  Write("inactive_ref.usda", R"(
+def "R" { def "RefChild" { int r = 1 } }
+)");
+  const std::string sub = Write("inactive_sub.usda", R"(
+def "Weak" { def "WeakChild" { int w = 1 } }
+)");
+  const std::string arc = "references = @./inactive_ref.usda@</R>";
+  const std::string body = R"(
+over "Weak" ( active = false ) { }
+def "Plain" ( active = false ) {
+    def "Child" {
+        def "Grandchild" { int g = 1 }
+        def "On" ( active = true ) { }
+    }
+}
+def "Ref" ( active = false
+    )" + arc + R"( ) { }
+def "Var" ( active = false
+    variants = { string v = "a" }
+    prepend variantSets = "v" ) {
+    variantSet "v" = {
+        "a" { def "VarA" { } }
+        "b" { def "VarB" { } }
+    }
+}
+def "Nest" ( active = false ) {
+    def "Carrier" ( )" + arc + R"( ) { }
+    def "Paid" ( payload = @./inactive_ref.usda@</R> ) { }
+    def "Inst" ( instanceable = true
+        )" + arc + R"( ) { }
+}
+def "Inst" ( active = false
+    instanceable = true
+    )" + arc + R"( ) { over "RefChild" { int local = 1 } }
+def "LiveA" ( instanceable = true
+    )" + arc + R"( ) { }
+def "LiveB" ( instanceable = true
+    )" + arc + R"( ) { }
+)";
+  const std::string file = Write(
+      "inactive_root.usda", "(\n    subLayers = [@./inactive_sub.usda@]\n)\n" + body);
+  const std::vector<std::string> below = {
+      "/Weak/WeakChild", "/Plain/Child", "/Plain/Child/Grandchild",
+      "/Plain/Child/On", "/Ref/RefChild", "/Var/VarA", "/Nest/Carrier/RefChild",
+      "/Nest/Paid/RefChild", "/Nest/Inst/RefChild", "/Inst/RefChild"};
+
+  for (const bool on : {false, true}) {
+    const std::string mode = on ? "on " : "off ";
+    pcp::CompositionOptions options;
+    options.compose_inactive_subtrees = on;
+    const std::string text = Compose(file, options);
+    Stage stage;
+    std::string warn, err;
+    LoadUSDOptions load;
+    load.input_policy = InputPolicy::Trusted;  // the one-line prims above
+    CHECK(LoadUSDComposed(file, &stage, load, &warn, &err, &options), mode + err);
+    if (!stage.GetRootLayer()) return;
+    CHECK(WriteLayerToString(*stage.GetRootLayer()) == text, mode + "LoadUSDComposed");
+    std::map<std::string, bool> active;
+    stage.Traverse([&](const UsdPrim &prim) {
+      active[prim.GetPath().str()] = prim.IsActive();
+      return true;
+    });
+    for (const std::string &path : below) {
+      CHECK(active.count(path) == size_t(on), mode + "Traverse " + path);
+      const UsdPrim prim = stage.GetPrimAtPath(path);
+      CHECK(prim.IsValid() == on, mode + path);
+      if (!on || !prim) continue;
+      CHECK(!prim.IsActive(), path + " inherits the inactive state");
+      CHECK(prim.GetParent().GetChild(prim.GetName()).IsValid(), "GetChild " + path);
+      CHECK(!prim.GetMeta().active_authored || prim.GetName() == "On",
+            path + " has no opinion of its own");
+    }
+    CHECK(stage.GetPrimAtPath("/Plain").GetChildren().size() == size_t(on), mode + "GetChildren");
+    CHECK(!Has(text, "int local"), mode + "an override below an instanceable prim");
+    const UsdPrim a = stage.GetPrimAtPath("/LiveA"), b = stage.GetPrimAtPath("/LiveB");
+    CHECK(a.GetMeta().instance_prototype().empty() &&
+              b.GetMeta().instance_prototype() == "/LiveA", mode + "active prototype");
+    CHECK(b.GetChild("RefChild").IsActive(), mode + "instance proxy is active");
+    for (const char *path : {"/Inst", "/Nest/Inst"}) {
+      const UsdPrim prim = stage.GetPrimAtPath(path);
+      CHECK(!prim || prim.GetMeta().instance_prototype().empty(), mode + path);
+    }
+    for (const size_t roots : {size_t(0), size_t(1)}) {
+      AssetResolver resolver;
+      pcp::BatchedComposeOptions batch;
+      batch.roots_per_batch = roots;
+      batch.target_batch_prims = roots ? 400000 : 1;
+      Stage batched;
+      CHECK(pcp::ComposeStageBatched(file, resolver, &batched, options, batch, &warn, &err),
+            mode + "batched: " + err);
+      if (batched.GetRootLayer())
+        CHECK(WriteLayerToString(*batched.GetRootLayer()) == text, mode + "batched");
+    }
+  }
+
+  // Over 65536 prims, so that the worker threads walk them too.
+  std::string many = "def \"Block\" {\n", blocks;
+  for (int i = 0; i < 100; ++i) {
+    const std::string n = std::to_string(i);
+    many += "def \"G" + n + "\" ( active = " + (i % 3 ? "false" : "true") + " ) {\n";
+    for (int k = 0; k < 8; ++k)
+      many += "  def \"I" + std::to_string(k) + "\" ( instanceable = true\n    active = " +
+              (k % 4 ? "true" : "false") + "\n    " + arc + " ) { }\n";
+    many += "  def \"X\" { def \"Y\" ( " + arc + " ) { } }\n}\n";
+  }
+  pcp::CompositionOptions options;
+  options.compose_inactive_subtrees = true;
+  Write("inactive_block.usda", many + "}\n");
+  for (int i = 0; i < 40; ++i)
+    blocks += "def \"B" + std::to_string(i) + "\" ( active = " + (i % 3 ? "false" : "true") +
+              "\n    references = @./inactive_block.usda@</Block> ) { }\n";
+  const std::string text = Compose(Write("inactive_many.usda", blocks), options);
+  const std::string inactive = Prim(text, "B1");
+  CHECK(Has(Prim(inactive, "G0"), "RefChild") && Has(Prim(inactive, "G99"), "RefChild"), "many");
+
+  // A session recomposes with the same option after each edit.
+  StageSessionOptions session_options;
+  session_options.load.input_policy = InputPolicy::Trusted;
+  session_options.composition.compose_inactive_subtrees = true;
+  StageSession session;
+  const auto opened = session.OpenFile(file, session_options);
+  CHECK(opened.success, "session: " + opened.error);
+  if (!opened.success) return;
+  const auto has = [&](const char *path) {
+    return session.GetSnapshot()->GetPrimAtPath(std::string(path)).IsValid();
+  };
+  CHECK(has("/Plain/Child/Grandchild") && has("/Nest/Paid/RefChild"), "session opens");
+  CHECK(session.SetVariantSelection(Path("/Var"), "v", "b").success &&
+            has("/Var/VarB") && !has("/Var/VarA"), "variant edit");
+  CHECK(session.UnloadPayload(Path("/Nest/Paid")).success &&
+            !has("/Nest/Paid/RefChild") && has("/Nest/Carrier/RefChild"), "unload");
+  CHECK(session.LoadPayload(Path("/Nest/Paid")).success && has("/Nest/Paid/RefChild"), "load");
+  Write("inactive_sub.usda", "def \"Weak\" { def \"Renamed\" { } }\n");
+  std::string id;
+  for (const std::string &layer : session.GetLayerDependencies())
+    if (Has(layer, "inactive_sub.usda")) id = layer;
+  CHECK(session.ReloadLayer(id).success && has("/Weak/Renamed") && !has("/Weak/WeakChild"),
+        "reload: " + id);
+}
+
 // A stored (uncompressed) zip with one entry.
 std::vector<uint8_t> Package(const std::string &name, const std::string &data) {
   uint32_t crc = 0xffffffffu;
@@ -441,6 +586,7 @@ int main() {
   TestInvalidation();
   TestFailedReload();
   TestBatched();
+  TestInactiveSubtrees();
   TestPackages();
   for (const std::string &f : g_files) std::remove(f.c_str());
   ::rmdir(g_dir.c_str());

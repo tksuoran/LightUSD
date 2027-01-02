@@ -362,6 +362,7 @@ bool ComposeLoadedStage(Stage* stage, AssetResolver& resolver,
     copts.max_namespace_depth = comp_opts->max_namespace_depth;
     copts.error_when_asset_not_found = comp_opts->error_when_asset_not_found;
     copts.detect_instances = comp_opts->detect_instances;
+    copts.compose_inactive_subtrees = comp_opts->compose_inactive_subtrees;
     copts.flatten_instances = comp_opts->flatten_instances;
     copts.instance_flatten_mode = comp_opts->instance_flatten_mode;
     copts.prototype_numbering = comp_opts->prototype_numbering;

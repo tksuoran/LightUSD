@@ -15,6 +15,7 @@
     uint32_t parent_idx = 0;
     bool is_root = false;
     uint32_t depth = 0;
+    bool below_inactive = false;  // an ancestor is inactive
   };
 
   // Temporary internal-breakdown profiling accumulators (ns), summed across all
@@ -70,6 +71,7 @@
     kWalkSeed = 32,         // prototype child sources unseeded: resolved at
                             // commit (seeding is a mutation)
     kWalkIsInstance = 64,   // set by the commit: a (non-prototype) instance
+    kWalkBelowInactive = 128,  // an ancestor is inactive
   };
   // Parks walk workers at their next prim so the committing thread can do a
   // serial mutation (see CommitWalk).

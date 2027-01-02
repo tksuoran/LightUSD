@@ -67,6 +67,7 @@ struct CompositionOptions {
   bool resolve_inherits = true;           // Resolve inherits
   bool resolve_specializes = true;        // Resolve specializes
   bool resolve_variants = true;           // Apply variant selections
+  bool compose_inactive_subtrees = false; // Keep the prims below an inactive prim
   int max_depth = 100;                    // Max composition recursion depth
   std::vector<std::string> muted_layers;  // Layers to skip
   // Flatten pipeline memory/parse policy for external USDA layers loaded by the

@@ -167,6 +167,7 @@ void Cache::Impl::SpeculativeWalk(const BuildStageWork &root,
       it.parent = e.parent;
       it.depth = e.w.depth;
       if (e.w.is_root) it.flags |= kWalkRoot;
+      if (e.w.below_inactive) it.flags |= kWalkBelowInactive;
       const std::vector<Src> *srcs =
           e.w.depth > options.max_namespace_depth
               ? nullptr
@@ -201,7 +202,7 @@ void Cache::Impl::SpeculativeWalk(const BuildStageWork &root,
       if (!children_filtered) children = ComposeChildNames(*srcs);
       if (batch_scope_ && batch_scope_->Masks(e.w.out_path.str()))
         batch_scope_->Filter(e.w.out_path.str(), &children);
-      const bool composed_active = ComposedActive(*srcs);
+      const bool composed_active = !e.w.below_inactive && ComposedActive(*srcs);
       bool walked_as_instance = false;
       if (composed_active && instanceable && options.detect_instances) {
         it.flags |= kWalkRegistered;
@@ -217,7 +218,8 @@ void Cache::Impl::SpeculativeWalk(const BuildStageWork &root,
       it.path = std::move(e.w.out_path);
       it.srcs = srcs;
       items->push_back(std::move(it));
-      if (walked_as_instance || !composed_active) continue;
+      if (walked_as_instance ||
+          (!composed_active && !options.compose_inactive_subtrees)) continue;
       const Path &here = items->back().path;
       if (subtree_filtered) {
         // The serial walk seeds a prototype's child sources when absent; here
@@ -237,7 +239,8 @@ void Cache::Impl::SpeculativeWalk(const BuildStageWork &root,
       }
       for (auto cit = children.rbegin(); cit != children.rend(); ++cit) {
         stack.push_back({BuildStageWork{Path(), here.append_child_unchecked(*cit),
-                                        0, false, e.w.depth + 1},
+                                        0, false, e.w.depth + 1,
+                                        !composed_active},
                          idx});
       }
     }
@@ -277,7 +280,8 @@ bool Cache::Impl::CommitWalk(std::vector<WalkItem> &items, uint32_t outer_parent
       SpecReadOnlyStore store;
       SpecReadOnlyTLS() = &store;
       SpeculativeWalk(BuildStageWork{Path(), it.path, 0,
-                                     (it.flags & kWalkRoot) != 0, it.depth},
+                                     (it.flags & kWalkRoot) != 0, it.depth,
+                                     (it.flags & kWalkBelowInactive) != 0},
                       rank, &again, ctx.can_donate, ctx.donate, ctx.claims,
                       &local, nullptr, force_root_prototype);
       SpecReadOnlyTLS() = nullptr;

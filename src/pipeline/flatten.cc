@@ -121,6 +121,8 @@ bool FlattenLayer(std::unique_ptr<Layer> root_owner, size_t input_bytes,
     pcp_opts.max_array_elements = opts.composition.max_array_elements;
     pcp_opts.max_archive_entries = opts.composition.max_archive_entries;
     pcp_opts.usdc_limits = opts.composition.usdc_limits;
+    pcp_opts.compose_inactive_subtrees =
+        opts.composition.compose_inactive_subtrees;
     // Self-contained flatten (no residual native-instance prototypes).
     pcp_opts.instance_flatten_mode = pcp::InstanceFlattenMode::Holder;
     Stage stage;

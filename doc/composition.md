@@ -428,6 +428,10 @@ composed layer in a post-composition filtering pass. Both root-level and child
 prims are handled. This ensures inactive prims and their descendants are excluded
 from the final stage.
 
+The core engine keeps the inactive prim itself and leaves out what is below it.
+`CompositionOptions::compose_inactive_subtrees` composes that too, for an editor
+that shows inactive prims and writes them back. Such prims form no instances.
+
 ### Summary Verdict
 
 lightusd's `CompositeAllArcs()` **correctly implements the overall LIVRPS

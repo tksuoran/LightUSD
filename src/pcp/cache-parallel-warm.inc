@@ -100,6 +100,7 @@
     // its children are derived: the parent's composed child names (see
     // WarmSubtree / DropInertSources).
     std::shared_ptr<const std::vector<std::string>> parent_children;
+    bool inactive = false;  // an ancestor or, once expanded, the prim itself
   };
 
   // State shared by the parallel-warm walk: the task queue (frontier roots,
@@ -183,7 +184,8 @@
   // false when the serial walk composes no subtree below `it` (inactive prim,
   // or an instance that is not the first member of its group); the prototype
   // member gets its children pre-seeded and is appended to `*child_protos`.
-  bool ExpandWarmNode(const WarmTask &it, WarmShared *shared,
+  // Sets `it.inactive` for the tasks of its children.
+  bool ExpandWarmNode(WarmTask &it, WarmShared *shared,
                       std::vector<std::string> *children,
                       std::shared_ptr<const std::vector<Path>> *child_protos,
                       std::string *warn, std::string *err) ;

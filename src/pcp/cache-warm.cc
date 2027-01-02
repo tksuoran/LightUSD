@@ -199,7 +199,7 @@ auto Cache::Impl::PreseedPrototypeChildren(const Path &proto, const std::vector<
 #endif
 
 #if defined(LIGHTUSD_ENABLE_THREAD)
-auto Cache::Impl::ExpandWarmNode(const WarmTask &it, WarmShared *shared,
+auto Cache::Impl::ExpandWarmNode(WarmTask &it, WarmShared *shared,
                       std::vector<std::string> *children,
                       std::shared_ptr<const std::vector<Path>> *child_protos,
                       std::string *warn, std::string *err) -> bool {
@@ -207,10 +207,11 @@ auto Cache::Impl::ExpandWarmNode(const WarmTask &it, WarmShared *shared,
     *child_protos = it.protos;
     if (it.depth > options.max_namespace_depth) return false;
     const std::vector<Src> &srcs = SourcesForPath(it.p, warn, err);
-    // An inactive prim composes no subtree (and forms no instance).
-    if (!ComposedActive(srcs)) return false;
+    // An inactive prim composes no subtree by default, and forms no instance.
+    it.inactive = it.inactive || !ComposedActive(srcs);
+    if (it.inactive && !options.compose_inactive_subtrees) return false;
     if (options.detect_instances && IsInstanceableSources(srcs)) {
-      if (!shared->Claim(ComputeInstanceKeyImpl(srcs), it.order)) {
+      if (!it.inactive && !shared->Claim(ComputeInstanceKeyImpl(srcs), it.order)) {
         // A later instance: the serial walk skips its subtree. Should the
         // walk still expand it as a prototype, an instanceable prim with
         // shared (arc-targeted) sources derives its children from those
@@ -263,6 +264,7 @@ auto Cache::Impl::MakeChildWarmTask(
     child.order = parent.order;
     child.order.push_back(index);
     child.protos = protos;
+    child.inactive = parent.inactive;
     return child;
   }
 #endif

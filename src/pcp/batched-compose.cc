@@ -326,8 +326,9 @@ bool BatchedComposer::Impl::Discover(std::string *warn, std::string *err) {
 #endif
   // Expand whole levels while the next one fits max_frontier: a leaf stays
   // a root, so the deep branches (where the prims are) keep splitting. Only an
-  // active, non-instanceable prim is expanded (an instance's subtree depends on
-  // which member claims the prototype, which is the walk's decision).
+  // active (any, with compose_inactive_subtrees), non-instanceable prim is
+  // expanded (an instance's subtree depends on which member claims the
+  // prototype, which is the walk's decision).
   std::vector<std::string> level;
   for (const std::string &name : im->ComposeRootNames())
     level.push_back("/" + name);
@@ -345,7 +346,7 @@ bool BatchedComposer::Impl::Discover(std::string *warn, std::string *err) {
       if (!done[i]) {
         const std::vector<Src> &srcs =
             im->SourcesForPath(Path(level[i]), warn, err);
-        if (im->ComposedActive(srcs)) {
+        if (options.compose_inactive_subtrees || im->ComposedActive(srcs)) {
           if (im->IsInstanceableSources(srcs)) opaque_instance = true;
           else children = im->ComposeChildNames(srcs);
         }

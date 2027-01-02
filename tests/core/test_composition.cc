@@ -1397,6 +1397,12 @@ static void test_audit_p2_inactive_subtree_pruned() {
   CHECK(out->prim_at_path("/A/B") == nullptr,
         "child of inactive prim pruned");
   CHECK(out->prim_at_path("/C") != nullptr, "sibling untouched");
+  CompositionOptions keep;
+  keep.compose_inactive_subtrees = true;
+  comp.SetOptions(keep);
+  out = comp.Compose(*root);
+  CHECK(out && out->prim_at_path("/A/B"),
+        "compose_inactive_subtrees keeps the child");
 
   // Re-activation: the root's authored active=true is stronger than the
   // referenced layer's active=false — the subtree must survive.
