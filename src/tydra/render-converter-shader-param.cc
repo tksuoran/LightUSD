@@ -209,7 +209,8 @@ WrapMode ParseWrapMode(const std::string& token) {
 
 namespace {
 
-ColorSpace ParseColorSpace(const std::string& token) {
+ColorSpace ParseColorSpace(const std::string& authored) {
+  const std::string token = ::lightusd::color::CanonicalizeToken(authored);
   if (token == "raw" || token == "Raw" || token == "none" ||
       token == "data") return ColorSpace::Raw;
   if (token == "linear" || token == "Linear" || token == "lin_srgb" ||

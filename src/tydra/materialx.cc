@@ -1425,7 +1425,8 @@ std::string GetMtlxFilePath(const lightusd::UsdPrim& material_prim) {
   return "";
 }
 
-ColorSpace ParseMtlxColorSpace(const std::string& cs) {
+ColorSpace ParseMtlxColorSpace(const std::string& authored) {
+  const std::string cs = ::lightusd::color::CanonicalizeToken(authored);
   if (cs == "srgb_texture" || cs == "sRGB" || cs == "srgb" ||
       cs == "srgb_rec709_scene") {
     return ColorSpace::sRGB;

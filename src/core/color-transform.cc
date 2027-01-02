@@ -177,6 +177,20 @@ std::string CanonicalizeToken(const std::string &token) {
   for (const Alias &a : aliases) {
     if (token == a.alias) return a.canonical;
   }
+  // The display-referred names of the color interop set (Blender writes
+  // `srgb_rec709_display`) share primaries and transfer function with their
+  // `_scene` sibling. Only a name that has a sibling maps: `rec709_display` is
+  // a space of its own.
+  static const char kDisplay[] = "_display";
+  const size_t suffix_size = sizeof(kDisplay) - 1;
+  if (token.size() > suffix_size &&
+      token.compare(token.size() - suffix_size, suffix_size, kDisplay) == 0) {
+    const std::string scene =
+        token.substr(0, token.size() - suffix_size) + "_scene";
+    for (const ChromaDef &def : kBuiltins) {
+      if (scene == def.name) return scene;
+    }
+  }
   return token;
 }
 

@@ -255,6 +255,8 @@ def Scope "M" {
 void TestMtlxColorSpaceAliases() {
   assert(ParseMtlxColorSpace("srgb_texture") == ColorSpace::sRGB);
   assert(ParseMtlxColorSpace("srgb_rec709_scene") == ColorSpace::sRGB);
+  assert(ParseMtlxColorSpace("srgb_rec709_display") == ColorSpace::sRGB);
+  assert(ParseMtlxColorSpace("lin_rec709_display") == ColorSpace::Linear);
   assert(ParseMtlxColorSpace("lin_rec709_scene") == ColorSpace::Linear);
   assert(ParseMtlxColorSpace("lin_ap1_scene") == ColorSpace::ACEScg);
   assert(ParseMtlxColorSpace("lin_rec2020_scene") == ColorSpace::Rec2020);

@@ -42,8 +42,9 @@ struct ColorTransform {
   bool bypass = true;
 };
 
-// Return the canonical OpenUSD token for a canonical token or a supported
-// MaterialX/legacy alias. Unknown names are returned unchanged.
+// Return the canonical OpenUSD token for a canonical token, a supported
+// MaterialX/legacy alias or the `_display` form of a `_scene` token. Unknown
+// names are returned unchanged.
 std::string CanonicalizeToken(const std::string &token);
 
 bool GetBuiltinColorSpace(const std::string &token, ColorSpaceDesc *out);

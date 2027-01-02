@@ -1022,6 +1022,21 @@ void test_color_transform_numeric() {
     if (!(g[0] < -0.1f)) { FAIL("g24_rec709 stays signed"); return; }
   }
 
+  {
+    // A `_display` name is its `_scene` sibling; one without a sibling, and
+    // rec709_display, which is a space of its own, keep their names.
+    using lightusd::color::CanonicalizeToken;
+    ColorSpaceDesc display;
+    if (!GetBuiltinColorSpace("srgb_rec709_display", &display) ||
+        display.name != srgb.name || display.gamma != srgb.gamma ||
+        CanonicalizeToken("lin_rec709_display") != "lin_rec709_scene" ||
+        CanonicalizeToken("srgb_p3d65_display") != "srgb_p3d65_scene" ||
+        CanonicalizeToken("rec709_display") != "rec709_display" ||
+        CanonicalizeToken("studio_display") != "studio_display") {
+      FAIL("display-referred color space names"); return;
+    }
+  }
+
   ColorTransform bypass;
   if (!BuildColorTransform(raw, linear, &bypass) || !bypass.bypass) {
     FAIL("raw bypass transform"); return;
