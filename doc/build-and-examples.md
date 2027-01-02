@@ -49,6 +49,11 @@ hand-written C++ and does not require Bison, Flex, PEG tools, or code generation
 - `LIGHTUSD_PRODUCTION_BUILD`: disable debug logging and avoid full path leakage
   in diagnostics.
 - `LIGHTUSD_WITH_TYDRA`: build the renderer-friendly Tydra conversion layer.
+- `LIGHTUSD_TYDRA_TOOLS` (default ON): with OFF, Tydra has the conversion only. A
+  native build then leaves out the importers, exporters, scene preview, render C
+  API, `TextureCache`, the MaterialX volume evaluator and the image, Ptex and
+  OpenVDB decoders with their vendored libraries (fpng, miniz, tinyvdb). Tests,
+  examples and tools need ON.
 - `LIGHTUSD_WITH_C_API`: build the C API, used by language bindings.
 - `LIGHTUSD_WITH_USDMTLX`: build MaterialX support.
 - `LIGHTUSD_WITH_AUDIO`: build MP3/WAV audio loading support.

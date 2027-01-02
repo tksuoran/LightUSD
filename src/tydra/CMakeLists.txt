@@ -74,9 +74,24 @@ set(TYDRA_URDF_SOURCES
     urdf-to-usd-deformable.cc
 )
 
-# Only the web distribution selects the conversion-only subset.
-if(NOT DEFINED LIGHTUSD_TYDRA_TOOLS OR NOT EMSCRIPTEN)
-  set(LIGHTUSD_TYDRA_TOOLS ON)
+# OFF builds the conversion-only subset. A browser module then links its own
+# image, Ptex and OpenVDB decoders. A native library leaves the decoders out
+# too, with the vendored fpng, miniz and tinyvdb that they need, so that it
+# links into an application that has those libraries already.
+option(LIGHTUSD_TYDRA_TOOLS
+       "Build Tydra's importers, exporters, scene preview and image decoders" ON)
+set(_tydra_with_decoders ON)
+if(NOT LIGHTUSD_TYDRA_TOOLS AND NOT EMSCRIPTEN)
+  set(_tydra_with_decoders OFF)
+  foreach(_opt LIGHTUSD_BUILD_TESTS LIGHTUSD_TYDRA_BUILD_TESTS LIGHTUSD_BUILD_EXAMPLES
+               LIGHTUSD_BUILD_TOOLS LIGHTUSD_BUILD_GUI_VIEWER LIGHTUSD_BUILD_QUICKLOOK
+               LIGHTUSD_BUILD_FUZZERS LIGHTUSD_WITH_MCP_SERVER)
+    if(${_opt})
+      message(FATAL_ERROR "${_opt}=ON needs LIGHTUSD_TYDRA_TOOLS=ON")
+    endif()
+  endforeach()
+  list(FILTER TYDRA_SOURCES EXCLUDE REGEX "^(texture-cache|materialx-volume)[.]cc$|/mtlxrender/")
+  list(APPEND TYDRA_SOURCES volume-none.cc)
 endif()
 if(LIGHTUSD_TYDRA_TOOLS)
   list(APPEND TYDRA_SOURCES ${TYDRA_URDF_SOURCES})
@@ -152,9 +167,13 @@ if(LIGHTUSD_TYDRA_USE_PCH)
 endif()
 
 # Link to lightusd_core
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/lightusd-asset-import.cmake")
-include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/lightusd-rb-solver.cmake)
-if(LIGHTUSD_TYDRA_TOOLS)
+if(_tydra_with_decoders)
+  include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/lightusd-asset-import.cmake")
+  include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/lightusd-rb-solver.cmake)
+endif()
+if(NOT _tydra_with_decoders)
+  target_link_libraries(tydra PUBLIC lightusd_core)
+elseif(LIGHTUSD_TYDRA_TOOLS)
   target_link_libraries(tydra PUBLIC lightusd_asset_import lightusd_core lightusd_rb_solver)
 else()
   # Both browser modules author robot stages. The parser has no dependency
@@ -324,9 +343,12 @@ endif()
 # No legacy Stage/schema dependency: both products embed these shared objects.
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/lightusd-render-support.cmake")
 lightusd_add_render_support()
-target_sources(tydra PRIVATE
-    $<TARGET_OBJECTS:lightusd_ptex_objects>
-    $<TARGET_OBJECTS:lightusd_subdiv_objects>)
+target_sources(tydra PRIVATE $<TARGET_OBJECTS:lightusd_subdiv_objects>)
+if(_tydra_with_decoders)
+  target_sources(tydra PRIVATE $<TARGET_OBJECTS:lightusd_ptex_objects>)
+else()
+  set_target_properties(lightusd_ptex_objects PROPERTIES EXCLUDE_FROM_ALL ON)
+endif()
 
 if(LIGHTUSD_BUILD_TESTS AND NOT TARGET test_subdiv_patch)
   # tsd feature-adaptive patch table vs tsd's limit surface; the OpenSubdiv

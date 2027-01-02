@@ -1236,6 +1236,12 @@ if(LIGHTUSD_WITH_TYDRA AND NOT TARGET tydra)
                      ${CMAKE_CURRENT_BINARY_DIR}/tydra_build)
     lightusd_harden(tydra)
 endif()
+# The render C API covers the importers, exporters and OpenVDB, so a native
+# library without them has the C++ API of Tydra only.
+set(_lightusd_with_render_c ${LIGHTUSD_WITH_TYDRA})
+if(NOT LIGHTUSD_TYDRA_TOOLS AND NOT EMSCRIPTEN)
+    set(_lightusd_with_render_c OFF)
+endif()
 
 # ============================================================
 # C API (lightusd_c): FFI layer over lightusd_core + tydra.
@@ -1352,7 +1358,7 @@ if(LIGHTUSD_BUILD_C_API_EXAMPLE)
         set_tests_properties(core_c_api_example_smoke PROPERTIES LABELS "core;c-api")
     endif()
 endif()
-if(LIGHTUSD_WITH_TYDRA)
+if(_lightusd_with_render_c)
     add_library(lightusd_render_c STATIC
         c-api/lightusd-render-c.cc
         c-api/lightusd-render-glb-c.cc
@@ -1585,7 +1591,7 @@ if(LIGHTUSD_BUILD_SHARED_C_API)
     add_library(lightusd_c_shared SHARED ${LIGHTUSD_C_SOURCES} c-api/lightusd-validation-c.cc)
     target_link_libraries(lightusd_c_shared PRIVATE lightusd_core lightusd_validation)
     lightusd_harden(lightusd_c_shared)
-    if(LIGHTUSD_WITH_TYDRA)
+    if(_lightusd_with_render_c)
         set_target_properties(tydra PROPERTIES POSITION_INDEPENDENT_CODE ON)
         target_sources(lightusd_c_shared PRIVATE
             c-api/lightusd-render-c.cc
@@ -1609,7 +1615,7 @@ if(LIGHTUSD_BUILD_SHARED_C_API)
 endif()
 
 # Only the C boundary and thin ownership facades are installed for consumers.
-if(LIGHTUSD_WITH_TYDRA)
+if(_lightusd_with_render_c)
   # Packaging must use actual target artifacts, including nested build dirs.
   # Searching by basename can select an obsolete archive after reconfiguration.
   # tydra calls tydra::ResizeImage, which lives in lightusd_preview_images in
@@ -1646,8 +1652,12 @@ install(FILES c-api/lightusd-validation-c.h c-api/lightusd-validation-cpp.hh
               c-api/lightusd-session-c.h c-api/lightusd-session-cpp.hh
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 if(LIGHTUSD_WITH_TYDRA)
+    install(TARGETS tydra EXPORT LightUSDTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
+if(_lightusd_with_render_c)
     set_target_properties(lightusd_render_c PROPERTIES EXPORT_NAME render_c)
-    install(TARGETS tydra lightusd_render_c lightusd_rb_solver EXPORT LightUSDTargets
+    install(TARGETS lightusd_render_c lightusd_rb_solver EXPORT LightUSDTargets
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(FILES tydra/rb-dynamics.h tydra/rb-collision.h tydra/rb-math.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tydra)
